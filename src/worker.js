@@ -1,3 +1,5 @@
+import { probeGmail, probeLine, runAuthHealth } from './auth-health.js';
+
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_RECIPIENTS = 10;
 const MAX_MESSAGE_CHARS = 10000;
@@ -51,6 +53,9 @@ export default {
 
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(processDueMessages(env));
+    if (new Date(controller.scheduledTime).getUTCMinutes() === 0) {
+      ctx.waitUntil(monitorAuth(env).catch(() => console.error('TWT_AUTH_HEALTH monitor_failed')));
+    }
   }
 };
 
@@ -892,4 +897,39 @@ function escapeHtml(value) {
 function htmlPage(content, status = 200, raw = false) {
   const body = raw ? content : escapeHtml(content);
   return new Response(`<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TIME WILL TELL</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f6f3ee;color:#151515;margin:0;display:grid;min-height:100vh;place-items:center}.card{width:min(520px,calc(100% - 40px));background:#fff;border:1px solid #d8d2c9;border-radius:24px;padding:32px;box-sizing:border-box}h1{font-size:24px;letter-spacing:.08em;margin:0 0 28px}p{line-height:1.75}a{color:#151515}</style><body><main class="card"><h1>TIME WILL TELL</h1><p>${body}</p></main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+
+// Independent from scheduled message delivery. Healthy providers are checked daily.
+async function monitorAuth(env) {
+  const key = 'delivery_auth_health_v1';
+  const request = (url, options = {}) => fetch(url, {...options, signal: AbortSignal.timeout(10000)});
+  await runAuthHealth({
+    now: Date.now(),
+    load: async () => {
+      const row = await env.DB.prepare('SELECT value_enc FROM app_settings WHERE key = ?1').bind(key).first();
+      return row ? JSON.parse(await decryptText(row.value_enc, env.CONTENT_SECRET)) : null;
+    },
+    save: async (state) => {
+      const value = await encryptText(JSON.stringify(state), env.CONTENT_SECRET);
+      await env.DB.prepare('INSERT INTO app_settings (key, value_enc, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value_enc = excluded.value_enc, updated_at = excluded.updated_at').bind(key,value,Date.now()).run();
+    },
+    checkGmail: () => probeGmail(env, getGmailRefreshToken, request),
+    checkLine: () => probeLine(env, request),
+    log: (channel,status) => status === 'ok' ? console.info('TWT_AUTH_HEALTH',channel,status) : console.warn('TWT_AUTH_HEALTH',channel,status),
+    notify: async (via, failed, status) => {
+      const label = '管理者通知: '+ failed.toUpperCase() +' 認証異常 ('+status+')';
+      const url = baseUrl(env);
+      if (via === 'line') {
+        const id = String(env.AUTH_ALERT_LINE_USER_ID || '').trim();
+        if (!/^U[0-9a-f]{32}$/i.test(id)) return false;
+        return (await sendLine(id,url,label,env,crypto.randomUUID())).ok;
+      }
+      const address = String(env.AUTH_ALERT_EMAIL || '').trim();
+      if (!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(address)) return false;
+      const token = await getGmailRefreshToken(env);
+      if (!token) return false;
+      return (await sendEmailWithGmail(address,url,label,env,token,crypto.randomUUID())).ok;
+    }
+  });
 }
