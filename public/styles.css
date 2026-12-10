@@ -63,3 +63,12 @@ h2{font-size:26px;line-height:1.35;margin:0 0 14px}h3{margin:30px 0 8px;font-siz
 .recipient-line-contact{border-radius:13px;padding:12px;min-width:0}
 .recipient-row>[hidden]{display:none!important}
 @media(max-width:520px){.recipient-line-contact{grid-column:1}}
+
+.saved-line-manager{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.saved-line-manager summary{cursor:pointer;font-weight:750;font-size:13px}
+.saved-line-manager[open] summary{margin-bottom:8px}
+.saved-line-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13px}
+.saved-line-row span{min-width:0;overflow-wrap:anywhere}
+.saved-line-delete{flex:none;border:1px solid var(--line);border-radius:999px;font-size:12px;cursor:pointer}
+#savedLineStatus{font-size:12px;margin:8px 0 0}
+#savedLineStatus:empty{display:none}

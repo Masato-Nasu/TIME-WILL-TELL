@@ -69,6 +69,12 @@
             <button id="addEmailRecipient" class="text-button add-recipient" type="button">＋ GMAIL</button>
             <button id="addLineRecipient" class="text-button add-recipient" type="button">＋ LINE</button>
           </div>
+          <details class="saved-line-manager">
+            <summary>保存済みLINE受取人の管理</summary>
+            <small>この端末の一覧から削除します。既に予約したメッセージは取り消されません。</small>
+            <div id="savedLineContacts"></div>
+            <p id="savedLineStatus" class="muted" role="status"></p>
+          </details>
           <small>送り先は最大10件。Gmail / メールとLINEを混在できます。</small>
         </div>
 
@@ -119,7 +125,7 @@
       <button id="triggerButton" class="primary" type="button">TRIGGER</button>
       <p id="triggerError" class="error"></p>
     </section>
-    <div class="app-version">v0.1.10</div>
+    <div class="app-version">v0.1.11</div>
   </main>
 
   <template id="recipientTemplate">
