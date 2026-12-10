@@ -26,6 +26,68 @@ function saveLineContact(item) {
   }
 }
 
+function withoutContact(contacts,token){return contacts.filter(contact=>contact.contactToken!==token)}
+
+function refreshLineContactRows() {
+  const contacts = loadLineContacts();
+  for (const row of $('#recipients .recipient-row')) {
+    if (row.querySelector('.recipient-channel-value').value !== 'line') continue;
+    const select = row.querySelector('.recipient-line-contact');
+    const token = row.querySelector('.recipient-contact-token');
+    const input = row.querySelector('.recipient-value');
+    const wasNew = select.value === '__new__';
+    const selected = token.value;
+    fillLineContactSelect(select, selected);
+    if (selected && !contacts.some(c => c.contactToken === selected)) {
+      token.value = '';
+      input.value = '';
+      input.hidden = contacts.length > 0;
+    } else if (!selected && (wasNew || !input.hidden)) {
+      select.value = '__new__';
+      input.hidden = false;
+    } else if (!selected) {
+      input.hidden = contacts.length > 0;
+    }
+  }
+}
+
+function renderSavedLineContacts() {
+  const host = $('#savedLineContacts');
+  host.replaceChildren();
+  const contacts = loadLineContacts();
+  if (!contacts.length) {
+    const empty = document.createElement('small');
+    empty.textContent = '保存済みLINE受取人はありません。';
+    host.appendChild(empty);
+    return;
+  }
+  for (const contact of contacts) {
+    const row = document.createElement('div');
+    row.className = 'saved-line-row';
+    const label = document.createElement('span');
+    label.textContent = contact.label;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-button saved-line-delete';
+    button.textContent = '削除';
+    button.setAttribute('aria-label', contact.label + 'を保存済み受取人から削除');
+    button.addEventListener('click', () => {
+      if (!confirm('「' + contact.label + '」をこの端末の保存済み受取人から削除しますか？ 既に送信予約したメッセージは取り消されません。')) return;
+      try {
+        localStorage.setItem(LINE_CONTACTS_KEY, JSON.stringify(withoutContact(loadLineContacts(), contact.contactToken)));
+      } catch {
+        $('#savedLineStatus').textContent = '削除できませんでした。端末の保存設定を確認してください。';
+        return;
+      }
+      refreshLineContactRows();
+      renderSavedLineContacts();
+      $('#savedLineStatus').textContent = contact.label + 'を削除しました。';
+    });
+    row.append(label,button);
+    host.appendChild(row);
+  }
+}
+
 function fillLineContactSelect(select, selectedToken = '') {
   const contacts = loadLineContacts();
   select.innerHTML = '';
@@ -157,6 +219,13 @@ function updateRecipientInput(channel, input, lineSelect, contactTokenInput) {
 $('#addEmailRecipient').addEventListener('click', () => addRecipient('email'));
 $('#addLineRecipient').addEventListener('click', () => addRecipient('line'));
 addRecipient('email');
+renderSavedLineContacts();
+window.addEventListener('storage', event => {
+  if (event.key === LINE_CONTACTS_KEY || event.key === null) {
+    refreshLineContactRows();
+    renderSavedLineContacts();
+  }
+});
 
 function collectRecipients() {
   return [...$('#recipients').children].map(row => {
@@ -235,7 +304,7 @@ function showDone(data) {
       saveLineContact(item);
       const id = `lineLink${i}`;
       const wrapper = document.createElement('div');
-      wrapper.innerHTML = `<div class="muted"><strong>${escapeText(item.label)}</strong> — 初回だけこのリンクを受取人へ送ってください。登録後は次回から自動送信できます。</div><div class="copy-row"><input id="${id}" readonly><button class="copy-button" type="button" data-id="${id}">COPY</button></div>`;
+      wrapper.innerHTML = `<div class="muted"><strong>${escapeText(item.label)}</strong> — 自分では開かず、初回だけこのリンクを受取人へ送ってください。登録後は次回から自動送信できます。</div><div class="copy-row"><input id="${id}" readonly><button class="copy-button" type="button" data-id="${id}">COPY</button></div>`;
       wrapper.querySelector('input').value = item.connectUrl;
       wrapper.querySelector('button').addEventListener('click', () => copyInput(id));
       lineLinks.appendChild(wrapper);
